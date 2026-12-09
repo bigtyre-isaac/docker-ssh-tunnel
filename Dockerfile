@@ -1,22 +1,38 @@
-FROM alpine:latest
+# Stay on a supported Alpine release branch while allowing patch updates.
+FROM alpine:3.25
 
-# Install SSH client
-RUN apk --no-cache add openssh-client
+# Describe the image and link it to its source repository using OCI metadata.
+LABEL org.opencontainers.image.title="SSH tunnel" \
+      org.opencontainers.image.description="A persistent, authenticated SSH port forward" \
+      org.opencontainers.image.source="https://github.com/bigtyre-isaac/docker-ssh-tunnel"
 
-# Expose the port to be used as the tunnel endpoint
+# Release builds can supply the timestamp, source commit, and version for traceability.
+ARG BUILD_DATE
+ARG VCS_REF
+ARG VERSION
+LABEL org.opencontainers.image.created=$BUILD_DATE \
+      org.opencontainers.image.revision=$VCS_REF \
+      org.opencontainers.image.version=$VERSION
+
+# Apply available package fixes, install SSH and the privilege-dropping helper,
+# and create the dedicated user that will run the tunnel.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache openssh-client su-exec \
+    && addgroup -S -g 10001 tunnel \
+    && adduser -S -D -u 10001 -G tunnel -h /home/tunnel tunnel
+
+# Document the tunnel listener; host port publishing is configured in Compose.
 EXPOSE 10000
 
-# Set environment variables for SSH configuration
-ENV SSH_TUNNEL_HOST=127.0.0.1
-ENV SSH_TUNNEL_PORT=10050
-ENV SSH_USER=ssh-user
-ENV SSH_SERVER=ssh-server
+# Default connection settings, overridden by the container's environment.
+# SSH_TUNNEL_HOST is resolved from the remote SSH server.
+ENV SSH_TUNNEL_HOST=127.0.0.1 \
+    SSH_TUNNEL_PORT=10050 \
+    SSH_USER=ssh-user \
+    SSH_SERVER=ssh-server
 
-# Copy the entrypoint script
-COPY entrypoint.sh /usr/bin/entrypoint.sh
+# Install the startup script with executable permissions and no world-write access.
+COPY --chmod=755 entrypoint.sh /usr/local/bin/entrypoint.sh
 
-# Ensure the script is executable
-RUN chmod 777 /usr/bin/entrypoint.sh
-
-# Start the SSH tunnel
-CMD ["sh", "-c", "sh /usr/bin/entrypoint.sh; ssh -o StrictHostKeyChecking=no -v -N -L 0.0.0.0:10000:$SSH_TUNNEL_HOST:$SSH_TUNNEL_PORT -i /root/.ssh/id_rsa $SSH_USER@$SSH_SERVER"]
+# Copy potentially root-only secrets, then drop privileges before starting SSH.
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

@@ -3,11 +3,14 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     environment:
-      - SSH_SERVER=bigtyre.com.au          # Replace with the actual hostname or IP of host1
-      - SSH_USER=zabbix-agent
-      - SSH_TUNNEL_PORT=10050
-      - SSH_TUNNEL_HOST=127.0.0.1
+      SSH_SERVER: bigtyre.com.au
+      SSH_USER: zabbix-agent
+      SSH_TUNNEL_PORT: "10050"
+      SSH_TUNNEL_HOST: 127.0.0.1
     ports:
       - "10050:10000"
     secrets:
